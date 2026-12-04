@@ -60,9 +60,10 @@ This installs the exact SDK pin, **0.6.21**, and updates the project agent setup
 If you use the optional hardware or dataset dependencies, include the same
 `--extra hardware` / `--extra dataset` options when syncing.
 
-The Dockerfile intentionally retains engine image **0.5.748** with Isaac Sim
-6.0.1. SDK 0.6 supports this older image. An engine upgrade is separate and will
-follow a successful cloud validation on the new image.
+This project's Dockerfile names the Isaac Sim 6.0.1 engine image without a tag,
+so the cloud runs the same Antioch version as the locked SDK (**0.6.21**). The
+upstream starter pinned the older engine image **0.5.748**; `falling_cube` has
+since passed on 0.6.21 here.
 
 ## Develop your project
 
