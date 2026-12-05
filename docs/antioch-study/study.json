@@ -8,7 +8,7 @@
   },
   "task": "pick a 20 mm pipe (60 g) off two stands and put it in the bin",
   "simulator": "Antioch hosted Isaac Sim 6.0.1, scenario jaw_outcome in sim/outcome.py",
-  "nominal_policy": {
+  "nominal_grasp": {
     "description": "standard top-down pinch, 9 mm past the pipe centre",
     "healthy_twin": {
       "pipe_height_m": 0.1753,
@@ -626,7 +626,7 @@
       }
     ]
   },
-  "fitted_policy": {
+  "fitted_parameters": {
     "method": "reward-weighted mean of the dials over every rollout that scored",
     "used_rollouts": [
       11,
@@ -649,7 +649,7 @@
     }
   },
   "verification": {
-    "description": "rollout 37: the fitted policy, never run during the search",
+    "description": "rollout 37: the fitted parameters, never run during the search",
     "run_id": "5c4c5a5b565c464bb600b201f6cf9fc0",
     "console": "https://console.antioch.com/scenarios/5c4c5a5b565c464bb600b201f6cf9fc0?org_id=org_HnzN6KJUhcYpReO2",
     "index": 0,
@@ -668,9 +668,14 @@
   },
   "honest_notes": [
     "The 36 rollouts ran one after another on one Antioch session; they are not parallel.",
-    "The policy is four parameters of one motion, fitted by a reward-weighted update. It is not a neural network.",
+    "What was fitted is four parameters of one scripted motion, by a reward-weighted update. No policy was trained.",
     "Only 1 of 36 random candidates delivered; 2 more lifted the pipe but missed the bin.",
     "The twin is the stock SO-101 model with one jaw shortened. It was not scanned from the real arm.",
     "Nothing here was run on the real robot."
+  ],
+  "next_steps": [
+    "Train a policy on rollout data like this for the new failure mode.",
+    "Validate the recovery on the real arm.",
+    "Add more faults to the library, for example a cracked link."
   ]
 }

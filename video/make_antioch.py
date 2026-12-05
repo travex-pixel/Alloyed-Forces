@@ -5,8 +5,8 @@ Usage:
         --injured outputs/<injured_pipe_run> --healthy outputs/<healthy_pipe_run>
 
 Story: a hardware fault normally takes the robot out of commission. We inject the fault
-into the twin, show the nominal grasp failing, roll out 36 candidates, fit a new policy
-to the ones that delivered, and verify that policy in one more rollout.
+into the twin, show the nominal grasp failing, roll out 36 candidates, fit the motion's
+parameters to the ones that scored, and verify the fit in one more rollout.
 
 Every count and verdict on screen is read from the runs' JSON files.
 """
@@ -160,7 +160,7 @@ def scene_nominal(t, ctx):
             a,
             width=320,
         )
-    caption(d, t, "The nominal policy fails on the faulted twin.", "same grasp · same grip torque limit")
+    caption(d, t, "The nominal grasp fails on the faulted twin.", "same grasp · same grip torque limit")
     return frame
 
 
@@ -302,7 +302,7 @@ def scene_fit(t, ctx):
         ctx["policy_xy"] = (mx, my)
     x = CHART[2] + 90
     a = appear(t, 0.6)
-    text(d, (x, 250), "Fit the policy", "bold", 58, PAPER, a, rise=a)
+    text(d, (x, 250), "Fit the motion", "bold", 58, PAPER, a, rise=a)
     text(d, (x, 322), "to what worked.", "bold", 58, ACCENT, a, rise=a)
     a = appear(t, 1.7)
     cands = ctx["cands"]
@@ -345,11 +345,11 @@ def scene_hero(t, ctx):
         text(d, (cx, top + 29), "HAZARD", "xbold", 38, PAPER, a, anchor="mm", tracking=6)
     a = appear(t, 0.8)
     n = len(ctx["cands"]) + 1
-    text(d, (96, H - 250), "A new policy for a new failure mode.", "bold", 72, PAPER, a, rise=a)
+    text(d, (96, H - 250), "A recovery for a new failure mode.", "bold", 72, PAPER, a, rise=a)
     mono(
         d,
         (100, H - 132),
-        f"rollout {n} · fitted policy · never seen in the first {n - 1}",
+        f"rollout {n} · fitted parameters · never seen in the first {n - 1}",
         30,
         SOFT,
         appear(t, 1.6),
@@ -375,7 +375,7 @@ def scene_end(t, ctx):
             d, 330, "SO-101 · GRIPPER FAULT · OUT OF COMMISSION", RED, (1 - flip) * appear(t, 0.1, 0.2)
         )
     if flip > 0 and ok:
-        status_tag(d, 330, "SO-101 · DEGRADED MODE · CLEARED FOR LIMITED DUTY", GREEN, flip)
+        status_tag(d, 330, "SO-101 · DEGRADED MODE · RECOVERY VERIFIED IN SIM", GREEN, flip)
     elif flip > 0:
         status_tag(d, 330, "SO-101 · GRIPPER FAULT · STILL OUT OF COMMISSION", RED, flip)
     n = len(ctx["cands"]) + 1
@@ -395,7 +395,7 @@ def scene_end(t, ctx):
     text(
         d,
         (W / 2, 670),
-        "The data trained the policy that keeps it working.",
+        "Next: train a policy on this data, then validate on the real arm.",
         "medium",
         46,
         SOFT,
