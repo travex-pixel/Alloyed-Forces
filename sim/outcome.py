@@ -82,7 +82,7 @@ def jaw_outcome(
     scoop_tilt: float = 106.0,
     cradle_close: float = 0.2,
     pinch_tilt: float = 35.0,
-    pinch_deep: float = 0.005,
+    pinch_deep: float = 0.009,
 ) -> None:
     import json
     import math
