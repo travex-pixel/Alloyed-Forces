@@ -438,7 +438,7 @@ def scene_end(t, ctx):
     text(d, (W / 2, 680), "Zero tests on the broken arm.", "medium", 48, SOFT, a, anchor="mm", rise=a)
     a = appear(t, 1.5)
     logos = ctx["logos"]
-    left, right = "Rehearsed on", "Next: the case goes to"
+    left, right = "Rehearsed on", ctx.get("alloy_line", "Next: the case goes to")
     f = font("medium", 34)
     parts = [(left, logos["antioch_big"]), (right, logos["alloy_big"])]
     widths = [d.textlength(s, font=f) + 22 + logo.width for s, logo in parts]
@@ -625,11 +625,16 @@ def main() -> None:
         "--crack-xy", type=float, nargs=2, default=(310, 470), help="crack position in photo pixels"
     )
     parser.add_argument(
+        "--filed", action="store_true", help="say the case is filed in Alloy (only once the report exists)"
+    )
+    parser.add_argument(
         "--stills", type=float, nargs="*", help="write PNG stills at these times instead of a video"
     )
     args = parser.parse_args()
 
     ctx = load_run(args.run, args.healthy)
+    if args.filed:
+        ctx["alloy_line"] = "Case filed in"
     ctx["photo"] = Image.open(args.photo).convert("RGB")
     ctx["crack_xy"] = tuple(args.crack_xy)
     ctx["photo_mask"] = photo_edge_mask()

@@ -16,6 +16,13 @@ inspect results, and manage assets. No local GPU or Isaac installation is needed
 3. Follow the [hackathon starter setup](docs/onboarding.md) to run the examples
    in this repo, or use your own project with Antioch.
 
+## Team Alloyed Forces: Robot Doctor
+
+Our project diagnoses a hardware fault from a photo, then rehearses the recovery on
+the robot's digital twin before the real arm moves. See
+[Outcome: simulate the fault](docs/outcome.md) for the Antioch scenario, measured
+results, what is assumed, and the AI tools used.
+
 ## Assets and robots
 
 - **Alloy catalog:** in the console, open **Assets → Organization**. At the root
