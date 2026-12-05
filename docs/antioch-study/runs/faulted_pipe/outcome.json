@@ -1,0 +1,26 @@
+{
+  "jaw": "sheared",
+  "seed": 7,
+  "task": "pipe",
+  "pinch": {
+    "pipe_height_m": 0.1133,
+    "lifted": false,
+    "reach_miss_mm": 1.4
+  },
+  "cradle": {
+    "carried_height_m": 0.1755,
+    "height_over_bin_m": 0.1725,
+    "final_xyz": [
+      0.3348,
+      0.1732,
+      0.016
+    ],
+    "in_bin": true,
+    "reach_miss_mm": {
+      "pre": 8.8,
+      "under": 2.8,
+      "scoop": 0.6,
+      "over_bin": 1.8
+    }
+  }
+}
