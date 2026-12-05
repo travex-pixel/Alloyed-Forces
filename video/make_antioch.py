@@ -359,7 +359,7 @@ def scene_hero(t, ctx):
     landed = [s["t"] for s in samples if s["phase"] in ("release", "retreat") and s["cube"][2] < 0.05]
     land_t = (landed[0] - samples[0]["t"]) / speed + 0.9 if landed else dur - 1.6
     if result["delivered"]:
-        ms.stamp(d, W - 250, H - 112, "DELIVERED", GREEN, appear(t, land_t, 0.25))
+        ms.stamp(d, W - 300, H - 112, "DELIVERED", GREEN, appear(t, land_t, 0.25))
     else:
         ms.stamp(d, W - 370, H - 112, "NOT DELIVERED", RED, appear(t, dur - 1.6, 0.25), width=640)
     return frame
