@@ -477,10 +477,13 @@ def main() -> None:
         "--run", type=Path, required=True, help="folder with the downloaded jaw_outcome artifacts"
     )
     parser.add_argument(
-        "--photo", type=Path, required=True, help="annotated photo of the cracked jaw (portrait)"
+        "--photo",
+        type=Path,
+        default=ASSETS / "crack.jpg",
+        help="annotated photo of the cracked jaw (portrait)",
     )
     parser.add_argument(
-        "--logos", type=Path, required=True, help="folder with alloy_white.png and antioch_white.png"
+        "--logos", type=Path, default=ASSETS, help="folder with alloy_white.png and antioch_white.png"
     )
     parser.add_argument("--out", type=Path, default=Path("outputs/outcome_sample.mp4"))
     parser.add_argument("--audio-engine", type=Path, help="folder containing pipeline/audio.py")
