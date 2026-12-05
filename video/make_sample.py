@@ -1,13 +1,17 @@
-"""Build the 40 second "outcome" sample video from a jaw_outcome run on Antioch.
+"""Build the 40 second "outcome" video from jaw_outcome pipe runs on Antioch.
 
 Usage:
-    uv run antioch scenario run jaw_outcome --set width=1920 --set height=1080
-    uv run antioch scenario download <run_id>
-    uv run python video/make_sample.py --run outputs/<run_id>
+    uv run antioch scenario run jaw_outcome --set jaw=sheared --set task=pipe --set width=1920 --set height=1080
+    uv run antioch scenario run jaw_outcome --set jaw=intact --set task=pipe --set width=1920 --set height=1080
+    uv run antioch scenario download <run_id> --output outputs/<run_id>
+    uv run python video/make_sample.py --run outputs/<injured_run> --healthy outputs/<healthy_run>
 
-Everything on screen that looks like a result comes from the run's outcome.json.
-Music and sound effects are optional: pass --audio-engine with the path to a
-folder containing pipeline/audio.py (compose, sfx, mix, write_wav).
+Story: the photo of the cracked jaw, the twin with the same injury beside a healthy twin,
+the pinch on a steel pipe, then the hook-and-cradle recovery into the HAZARD bin.
+
+Every verdict on screen (pinch failed, delivered) is read from the runs' outcome.json;
+nothing is stamped unless the simulation measured it. Music and sound effects are optional:
+pass --audio-engine with the path to a folder containing pipeline/audio.py.
 """
 
 from __future__ import annotations
@@ -40,15 +44,24 @@ FONTS = {
     "semi": "Inter-SemiBold.otf",
     "medium": "Inter-Medium.otf",
 }
+MONO = Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf")
+HUD_LINE = "[!] JAW FRACTURE DETECTED -> SWITCHING TO NON-PREHENSILE CRADLE"
+
+# Side-by-side panels (healthy twin left, injured twin right).
+PANEL_W, PANEL_H, PANEL_Y = 904, 690, 196
+PANEL_X = (48, 968)
+JAW_CROP = (0.47, 0.44, 0.615)  # part of the close-up frame shown in a panel: centre x, centre y, width
+PINCH_CROP = (0.36, 0.53, 0.58)
+SHORT_TIP = (648, 404)  # where the injured jaw's missing tip sits in its panel, jaws closed
 
 # Scene boundaries in seconds.
-T_PHOTO, T_TWIN_CARD, T_PICK, T_QUESTION, T_GRID, T_END, T_TOTAL = 0.0, 8.5, 11.0, 20.5, 23.5, 36.5, 40.0
+T_PHOTO, T_TWIN_CARD, T_COMPARE, T_PINCH, T_CRADLE, T_END, T_TOTAL = 0.0, 8.5, 11.0, 16.5, 22.5, 34.0, 40.0
 CRACK_AT = 4.4  # when "its jaw is cracked" lands in the photo scene
 
 
 @cache
 def font(kind: str, size: int) -> ImageFont.FreeTypeFont:
-    path = FONT_DIR / FONTS[kind]
+    path = MONO if kind == "mono" else FONT_DIR / FONTS[kind]
     if not path.exists():
         path = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
     return ImageFont.truetype(str(path), size)
@@ -217,127 +230,210 @@ def clip_frame(clip: np.ndarray, t: float, speed: float = 1.0) -> np.ndarray:
     return clip[min(len(clip) - 1, max(0, int(t * speed * FPS)))]
 
 
-def scene_pick(t, ctx):
-    clip = ctx["pick"]
-    dur = T_QUESTION - T_PICK
-    speed = max(1.0, (len(clip) / FPS) / (dur - 1.2))  # keep the last 1.2 s as a hold
-    frame = Image.fromarray(clip_frame(clip, t, speed))
-    frame.paste(ctx["shade"], (0, 0), ctx["shade"])
+def stamp(d, cx, cy, label, color, a, width=520):
+    """A verdict stamp that lands with a slight overshoot."""
+    if a <= 0:
+        return
+    s = 1.0 + 0.25 * (1 - a)
+    box_w, box_h = width * s, 120 * s
+    d.rounded_rectangle(
+        [cx - box_w / 2, cy - box_h / 2, cx + box_w / 2, cy + box_h / 2],
+        radius=18,
+        outline=rgba(color, a),
+        width=8,
+        fill=(15, 19, 24, int(190 * a)),
+    )
+    text(d, (cx, cy), label, "xbold", int(64 * s), color, a, anchor="mm", tracking=4)
+
+
+def panel(frame, d, ctx, img, x, title, color, alpha=1.0):
+    """One side of a split screen: a rounded sim view with a coloured title above it."""
+    frame.paste(Image.fromarray(img), (x, PANEL_Y), ctx["panel_mask"])
+    d.rounded_rectangle(
+        [x, PANEL_Y, x + PANEL_W, PANEL_Y + PANEL_H], radius=18, outline=rgba(color, 0.9 * alpha), width=4
+    )
+    text(d, (x + 4, PANEL_Y - 30), title, "bold", 34, color, alpha, anchor="lm", tracking=5)
+
+
+def hud(d, t, x=48, y=40):
+    """Corner HUD: the fault line types itself out, the [!] marker blinks."""
+    f = font("mono", 30)
+    step = d.textlength("M", font=f)
+    shown = HUD_LINE[: int(clamp(t / 1.3) * len(HUD_LINE))]
+    if not shown:
+        return
+    box = [x, y, x + step * len(HUD_LINE) + 44, y + 62]
+    d.rounded_rectangle(box, radius=8, fill=(10, 13, 17, 215), outline=rgba(ACCENT, 0.95), width=3)
+    split = HUD_LINE.index("->")
+    for i, ch in enumerate(shown):
+        color = PAPER if i >= split else RED
+        if i < 3 and int(t * 3) % 2 == 1:  # blink the [!]
+            color = ACCENT
+        d.text((x + 22 + i * step, y + 31), ch, font=f, fill=rgba(color, 1.0), anchor="lm")
+
+
+def phase_time(samples, names, speed=1.0, after=0.0):
+    """Seconds into the played clip at which the first of `names` phases begins."""
+    hits = [s["t"] for s in samples if s.get("phase") in names]
+    return (hits[0] - samples[0]["t"]) / speed + after if hits else None
+
+
+def scene_compare(t, ctx):
+    frame = Image.new("RGB", (W, H), INK)
     d = ImageDraw.Draw(frame, "RGBA")
     chip(frame, d, "02", "TWIN", 1.0)
     antioch_badge(frame, d, ctx["logos"])
-    a = appear(t, 0.3)
-    text(d, (96, H - 236), "Same arm. Same injury.", "bold", 76, PAPER, a, rise=a)
-    fail_t = ctx["pick_fail_s"] / speed
-    a = appear(t, 1.6) * (1 - appear(t, fail_t - 0.2, 0.2))
-    text(d, (100, H - 118), "Jaw removed. Task: pick up the cube.", "medium", 40, SOFT, a)
-    a = appear(t, fail_t, 0.25)
-    if a > 0:
-        text(d, (100, H - 118), "No jaw, no grip.", "bold", 44, RED, a)
-        s = 1.0 + 0.25 * (1 - a)
-        box_w, box_h = 520 * s, 120 * s
-        cx, cy = W - 380, H - 150
+    hold = ctx["jaw_hold_s"]  # stop on the frame where the jaws are closed
+    shown = min(t, hold)
+    sides = [("INJURED TWIN", ACCENT, ctx["jaw_injured"])]
+    if ctx.get("jaw_healthy") is not None:
+        sides.insert(0, ("HEALTHY TWIN", GREEN, ctx["jaw_healthy"]))
+    xs = PANEL_X if len(sides) == 2 else ((W - PANEL_W) // 2,)
+    for x, (title, color, clip) in zip(xs, sides):
+        panel(frame, d, ctx, clip_frame(clip, shown), x, title, color)
+    a = appear(t, hold + 0.1, 0.3)
+    if a > 0:  # ring the gap where the tip used to be
+        cx, cy = xs[-1] + SHORT_TIP[0], PANEL_Y + SHORT_TIP[1]
+        r = 58 + 26 * (1 - a)
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=rgba(ACCENT, a), width=7)
+        label = "1 cm missing"
+        half = d.textlength(label, font=font("bold", 44)) / 2 + 22
+        lx, ly = cx - 40, cy + r + 78
+        d.line([(cx, cy + r), (cx - 14, ly - 34)], fill=rgba(ACCENT, a), width=5)
         d.rounded_rectangle(
-            [cx - box_w / 2, cy - box_h / 2, cx + box_w / 2, cy + box_h / 2],
-            radius=18,
-            outline=rgba(RED, a),
-            width=8,
-            fill=(15, 19, 24, int(170 * a)),
+            [lx - half, ly - 34, lx + half, ly + 34], radius=12, fill=(15, 19, 24, int(225 * a))
         )
-        text(d, (cx, cy), "PICK FAILED", "xbold", int(64 * s), RED, a, anchor="mm", tracking=4)
+        text(d, (lx, ly), label, "bold", 44, ACCENT, a, anchor="mm")
+    a = appear(t, 0.3)
+    text(d, (W / 2, 952), "Same arm. One jaw is now 1 cm short.", "bold", 62, PAPER, a, anchor="mm", rise=a)
+    a = appear(t, 1.2)
+    text(
+        d,
+        (W / 2, 1022),
+        "Modelled fault: the cracked jaw loses its tip.",
+        "medium",
+        34,
+        SOFT,
+        a,
+        anchor="mm",
+    )
     return frame
 
 
-def scene_question(t, ctx):
-    frame = Image.new("RGB", (W, H), INK)
+def scene_pinch(t, ctx):
+    dur = T_CRADLE - T_PINCH
+    injured, healthy = ctx["pinch_injured"], ctx.get("pinch_healthy")
+    speed = max(1.0, (len(injured["clip"]) / FPS) / (dur - 0.9))
+    verdict_t = phase_time(injured["samples"], ("lift",), speed, after=0.9) or dur * 0.7
+    if healthy is not None:  # split screen: the same pinch on both twins
+        frame = Image.new("RGB", (W, H), INK)
+        d = ImageDraw.Draw(frame, "RGBA")
+        chip(frame, d, "03", "TRY", 1.0)
+        antioch_badge(frame, d, ctx["logos"])
+        a = appear(t, verdict_t, 0.25)
+        for x, title, color, side in (
+            (PANEL_X[0], "HEALTHY TWIN", GREEN, healthy),
+            (PANEL_X[1], "INJURED TWIN", ACCENT, injured),
+        ):
+            panel(frame, d, ctx, clip_frame(side["clip"], t, speed), x, title, color)
+            ok = side["result"]["lifted"]
+            stamp(
+                d,
+                x + PANEL_W / 2,
+                PANEL_Y + PANEL_H - 96,
+                "HOLDS" if ok else "SLIPS",
+                GREEN if ok else RED,
+                a,
+                width=360,
+            )
+        a = appear(t, 0.3)
+        text(d, (W / 2, 952), "Task: pick up the steel pipe.", "bold", 62, PAPER, a, anchor="mm", rise=a)
+        text(
+            d, (W / 2, 1022), "Same pinch, same grip force.", "medium", 34, SOFT, appear(t, 1.0), anchor="mm"
+        )
+        return frame
+    frame = Image.fromarray(clip_frame(injured["clip"], t, speed))
+    frame.paste(ctx["shade"], (0, 0), ctx["shade"])
     d = ImageDraw.Draw(frame, "RGBA")
-    a = appear(t, 0.05, 0.3)
-    text(d, (W / 2, 420), "So what can it", "xbold", 190, PAPER, a, anchor="mm", rise=a)
-    a = appear(t, 0.55, 0.3)
-    text(d, (W / 2, 640), "still do?", "xbold", 190, ACCENT, a, anchor="mm", rise=a)
+    chip(frame, d, "03", "TRY", 1.0)
+    antioch_badge(frame, d, ctx["logos"])
+    a = appear(t, 0.3)
+    text(d, (96, H - 236), "Task: pick up the steel pipe.", "bold", 76, PAPER, a, rise=a)
+    failed = not injured["result"]["lifted"]
+    a = appear(t, 1.2) * (1 - appear(t, verdict_t - 0.2, 0.2))
+    text(d, (100, H - 118), "The usual way: pinch it from above.", "medium", 40, SOFT, a)
+    a = appear(t, verdict_t, 0.25)
+    if a > 0:
+        line = "The short jaw cannot hold it." if failed else "The pinch held."
+        text(d, (100, H - 118), line, "bold", 44, RED if failed else GREEN, a)
+        stamp(d, W - 380, H - 150, "PINCH FAILED" if failed else "PINCH HELD", RED if failed else GREEN, a)
     return frame
 
 
-GRID_X, GRID_Y, CELL_W, CELL_H, GAP = 156, 138, 528, 297, 12
-GRID_CROP = (0.50, 0.53, 0.60)  # the part of each sim frame shown in a grid cell
+CRADLE_STEPS = [
+    (("approach", "slide"), "Slide the long finger under."),
+    (("cradle", "raise"), "Cradle it against the short jaw."),
+    (("carry", "lower"), "Carry it across."),
+    (("release", "retreat"), "Drop it in the HAZARD bin."),
+]
 
 
-def scene_grid(t, ctx):
-    frame = Image.new("RGB", (W, H), INK)
+def scene_cradle(t, ctx):
+    dur = T_END - T_CRADLE
+    cradle = ctx["cradle"]
+    speed = max(1.0, (len(cradle["clip"]) / FPS) / (dur - 1.2))
+    frame = Image.fromarray(clip_frame(cradle["clip"], t, speed))
+    frame.paste(ctx["shade"], (0, 0), ctx["shade"])
     d = ImageDraw.Draw(frame, "RGBA")
-    attempts = ctx["attempts"]
-    all_done = max(a["end_s"] for a in attempts) + 0.5
-    chip(frame, d, "03", "TRY", 1.0, xy=(GRID_X, 52))
-    title_x = GRID_X + 210
-    out = 1 - appear(t, all_done, 0.25)
-    text(d, (title_x, 46), "One finger. No grip. Try everything.", "bold", 40, PAPER, out * appear(t, 0.1))
-    wins = sum(1 for a in attempts if a["success"])
-    swap = appear(t, all_done + 0.25, 0.3)
-    if swap > 0:
-        head = f"{len(attempts)} tried. "
-        text(d, (title_x, 46), head, "bold", 40, PAPER, swap, rise=swap)
-        w = d.textlength(head, font=font("bold", 40))
-        tail = f"{wins} works." if wins == 1 else f"{wins} work."
-        text(d, (title_x + w, 46), tail, "bold", 40, ACCENT, swap, rise=swap)
-    antioch_badge(frame, d, ctx["logos"], right=GRID_X + 3 * CELL_W + 2 * GAP)
-    focus = appear(t, all_done + 0.3, 0.5)
-    for i, att in enumerate(attempts):
-        col, row = i % 3, i // 3
-        x = GRID_X + col * (CELL_W + GAP)
-        y = GRID_Y + row * (CELL_H + GAP)
-        pop = appear(t, att["start_s"] - 0.25, 0.3)
-        if pop <= 0:
+    antioch_badge(frame, d, ctx["logos"])
+    hud(d, t - 0.2)
+    # HAZARD tag, pinned above the red bin
+    x0, y0, x1, _ = ctx["bin_box"]
+    a = appear(t, 0.9)
+    if a > 0:
+        cx, top = (x0 + x1) / 2, y0 - 96
+        d.line([(cx, top + 56), (cx, y0 + 26)], fill=rgba(PAPER, 0.9 * a), width=4)
+        d.rounded_rectangle([cx - 122, top, cx + 122, top + 58], radius=8, fill=rgba((214, 28, 28), a))
+        text(d, (cx, top + 29), "HAZARD", "xbold", 38, PAPER, a, anchor="mm", tracking=6)
+    # step captions follow the phases recorded in the run's telemetry
+    starts = [phase_time(cradle["samples"], names, speed) for names, _ in CRADLE_STEPS]
+    for i, (_, line) in enumerate(CRADLE_STEPS):
+        if starts[i] is None:
             continue
-        cell = Image.fromarray(clip_frame(att["clip"], t - att["start_s"]))
-        if pop < 1:
-            cell = Image.blend(Image.new("RGB", cell.size, INK), cell, pop)
-        frame.paste(cell, (x, y), ctx["cell_mask"])
-        done = appear(t, att["end_s"], 0.25)
-        box = [x, y, x + CELL_W, y + CELL_H]
-        if not att["success"]:
-            dim = 0.45 * done + 0.25 * focus
-            if dim > 0:
-                d.rounded_rectangle(box, radius=14, fill=(15, 19, 24, int(255 * dim)))
-        # label band along the top keeps the cube and target visible below
-        d.rounded_rectangle([x, y, x + CELL_W, y + 56], radius=14, fill=(15, 19, 24, int(215 * pop)))
-        d.rectangle([x, y + 28, x + CELL_W, y + 56], fill=(15, 19, 24, int(215 * pop)))
-        text(d, (x + 20, y + 28), f"{i + 1}", "bold", 28, ACCENT, pop, anchor="lm")
-        text(d, (x + 52, y + 28), att["label"], "semi", 28, PAPER, pop, anchor="lm")
-        if done <= 0:
-            continue
-        colour = GREEN if att["success"] else RED
-        note = "on target" if att["success"] else f"missed by {att['miss_m'] * 100:.0f} cm"
-        text(d, (x + CELL_W - 20, y + 28), note, "semi", 24, colour, done, anchor="rm")
-        grow = 1 + 0.6 * (1 - done)
-        if att["success"]:
-            d.rounded_rectangle(box, radius=14, outline=rgba(GREEN, done), width=int(6 + 4 * focus))
-            tick(d, x + CELL_W - 62, y + 112, 26 * grow, GREEN, done, width=11)
-        else:
-            cross(d, x + CELL_W - 58, y + 112, 22 * grow, RED, done, width=10)
+        later = [s for s in starts[i + 1 :] if s is not None]
+        a = appear(t, starts[i] + 0.1, 0.3) * (1 - appear(t, (later[0] if later else dur) - 0.15, 0.2))
+        text(d, (96, H - 250), f"{i + 1}", "xbold", 76, ACCENT, a)
+        text(d, (166, H - 250), line, "bold", 76, PAPER, a)
+    text(
+        d,
+        (100, H - 126),
+        "Hook and cradle: no pinch needed.",
+        "medium",
+        40,
+        SOFT,
+        appear(t, 1.6),
+    )
+    if cradle["result"]["in_bin"]:
+        landed = [
+            s["t"] for s in cradle["samples"] if s["phase"] in ("release", "retreat") and s["cube"][2] < 0.05
+        ]
+        land_t = (landed[0] - cradle["samples"][0]["t"]) / speed + 0.4 if landed else dur - 1.5
+        stamp(d, W - 380, H - 150, "DELIVERED", GREEN, appear(t, land_t, 0.25))
     return frame
 
 
 def scene_end(t, ctx):
     frame = Image.new("RGB", (W, H), INK)
     d = ImageDraw.Draw(frame, "RGBA")
-    attempts = ctx["attempts"]
-    wins = sum(1 for a in attempts if a["success"])
-    fails = len(attempts) - wins
+    pinch_failed = not ctx["pinch_injured"]["result"]["lifted"]
+    delivered = ctx["cradle"]["result"]["in_bin"]
     chip(frame, d, "04", "FILE", appear(t, 1.5))
     a = appear(t, 0.05, 0.3)
-    text(d, (W / 2, 390), f"{fails} ideas failed safely.", "xbold", 120, PAPER, a, anchor="mm", rise=a)
+    first = "The pinch failed safely." if pinch_failed else "The pinch still held."
+    text(d, (W / 2, 390), first, "xbold", 120, PAPER, a, anchor="mm", rise=a)
     a = appear(t, 0.5, 0.3)
-    text(
-        d,
-        (W / 2, 540),
-        f"{wins} is the plan." if wins == 1 else f"{wins} are the plan.",
-        "xbold",
-        120,
-        ACCENT,
-        a,
-        anchor="mm",
-        rise=a,
-    )
+    second = "The cradle is the plan." if delivered else "The cradle needs work."
+    text(d, (W / 2, 540), second, "xbold", 120, ACCENT, a, anchor="mm", rise=a)
     a = appear(t, 1.0)
     text(d, (W / 2, 680), "Zero tests on the broken arm.", "medium", 48, SOFT, a, anchor="mm", rise=a)
     a = appear(t, 1.5)
@@ -358,9 +454,9 @@ def scene_end(t, ctx):
 SCENES = [
     (T_PHOTO, scene_photo),
     (T_TWIN_CARD, scene_twin_card),
-    (T_PICK, scene_pick),
-    (T_QUESTION, scene_question),
-    (T_GRID, scene_grid),
+    (T_COMPARE, scene_compare),
+    (T_PINCH, scene_pinch),
+    (T_CRADLE, scene_cradle),
     (T_END, scene_end),
 ]
 
@@ -404,28 +500,54 @@ def photo_edge_mask() -> Image.Image:
     return Image.fromarray((np.tile(ramp, (1080, 1)) * 255).astype(np.uint8), "L")
 
 
-def load_run(run_dir: Path) -> dict:
-    def find(name):
-        hits = sorted(run_dir.rglob(name))
-        if not hits:
-            sys.exit(f"{name} not found under {run_dir}")
-        return hits[0]
+def find(run_dir: Path, name: str) -> Path:
+    hits = sorted(run_dir.rglob(name))
+    if not hits:
+        sys.exit(f"{name} not found under {run_dir}")
+    return hits[0]
 
-    outcome = json.loads(find("outcome.json").read_text())
-    pick_json = json.loads(find("pick_removed.json").read_text())
-    attempts = []
-    for i, att in enumerate(outcome["attempts"]):
-        clip = load_clip(
-            find(f"attempt_{att['index']:02d}_{att['id']}.mp4"), (CELL_W, CELL_H), crop=GRID_CROP
-        )
-        start = 0.5 + 0.18 * i
-        attempts.append({**att, "clip": clip, "start_s": start, "end_s": start + len(clip) / FPS})
-    pick = load_clip(find("pick_removed.mp4"), (W, H))
-    frames = pick_json["samples"]
-    lift = [f["t"] for f in frames if f.get("phase") == "lift"]
-    t0 = frames[0]["t"]
-    pick_fail_s = (lift[0] - t0 + 0.8) if lift else 0.75 * len(pick) / FPS
-    return {"attempts": attempts, "pick": pick, "pick_fail_s": pick_fail_s, "outcome": outcome}
+
+def red_box(frame: np.ndarray) -> tuple[int, int, int, int]:
+    """Bounding box of the red bin in a sim frame, so its label can sit above it."""
+    r, g, b = (frame[..., k].astype(int) for k in range(3))
+    ys, xs = np.nonzero((r > 150) & (g < 110) & (b < 110))
+    if len(xs) < 500:
+        return (W - 520, 420, W - 200, 640)
+    return (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max()))
+
+
+def load_run(run_dir: Path, healthy_dir: Path | None) -> dict:
+    outcome = json.loads(find(run_dir, "outcome.json").read_text())
+    jaw = outcome["jaw"]
+    panel_size = (PANEL_W, PANEL_H)
+    ctx = {"outcome": outcome}
+    ctx["jaw_injured"] = load_clip(find(run_dir, f"jaw_{jaw}.mp4"), panel_size, crop=JAW_CROP)
+    ctx["jaw_hold_s"] = 3.55  # the close-up ends its second close at about 3.7 s
+    pinch_samples = json.loads(find(run_dir, f"pipe_pinch_{jaw}.json").read_text())["samples"]
+    ctx["pinch_injured"] = {
+        "clip": load_clip(find(run_dir, f"pipe_pinch_{jaw}.mp4"), (W, H)),
+        "samples": pinch_samples,
+        "result": outcome["pinch"],
+    }
+    cradle = load_clip(find(run_dir, f"pipe_cradle_{jaw}.mp4"), (W, H))
+    ctx["cradle"] = {
+        "clip": cradle,
+        "samples": json.loads(find(run_dir, f"pipe_cradle_{jaw}.json").read_text())["samples"],
+        "result": outcome["cradle"],
+    }
+    ctx["bin_box"] = red_box(cradle[0])
+    if healthy_dir:
+        healthy = json.loads(find(healthy_dir, "outcome.json").read_text())
+        ctx["jaw_healthy"] = load_clip(find(healthy_dir, "jaw_intact.mp4"), panel_size, crop=JAW_CROP)
+        if healthy["pinch"]["lifted"]:  # only compare pinches when the healthy one is a fair control
+            ctx["pinch_healthy"] = {
+                "clip": load_clip(find(healthy_dir, "pipe_pinch_intact.mp4"), panel_size, crop=PINCH_CROP),
+                "result": healthy["pinch"],
+            }
+            ctx["pinch_injured"]["clip"] = load_clip(
+                find(run_dir, f"pipe_pinch_{jaw}.mp4"), panel_size, crop=PINCH_CROP
+            )
+    return ctx
 
 
 def build_audio(engine: Path, ctx: dict, out: Path) -> bool:
@@ -437,13 +559,16 @@ def build_audio(engine: Path, ctx: dict, out: Path) -> bool:
         return False
     timeline = [
         {"start": T_PHOTO, "end": T_TWIN_CARD, "music_cue": "unease"},
-        {"start": T_TWIN_CARD, "end": T_QUESTION, "music_cue": "tension-rise"},
-        {"start": T_QUESTION, "end": T_GRID, "music_cue": "tension-peak"},
-        {"start": T_GRID, "end": T_END, "music_cue": "playful"},
+        {"start": T_TWIN_CARD, "end": T_PINCH, "music_cue": "tension-rise"},
+        {"start": T_PINCH, "end": T_CRADLE, "music_cue": "tension-peak"},
+        {"start": T_CRADLE, "end": T_END, "music_cue": "playful"},
         {"start": T_END, "end": T_TOTAL, "music_cue": "revelation"},
     ]
     music = audio.compose(timeline, T_TOTAL, seed=11, bpm=104, key_semi=-3)
-    pick_speed = max(1.0, (len(ctx["pick"]) / FPS) / (T_QUESTION - T_PICK - 1.2))
+    pinch, cradle = ctx["pinch_injured"], ctx["cradle"]
+    pinch_speed = max(1.0, (len(pinch["clip"]) / FPS) / (T_CRADLE - T_PINCH - 0.9))
+    cradle_speed = max(1.0, (len(cradle["clip"]) / FPS) / (T_END - T_CRADLE - 1.2))
+    verdict = phase_time(pinch["samples"], ("lift",), pinch_speed, after=0.9) or 4.0
     events = [
         (0.4, "thump", 0.8),
         (0.7, "thump", 0.8),
@@ -451,19 +576,27 @@ def build_audio(engine: Path, ctx: dict, out: Path) -> bool:
         (CRACK_AT, "thud", 1.0),
         (CRACK_AT, "sting", 0.6),
         (T_TWIN_CARD, "whoosh", 0.7),
-        (T_PICK, "whoosh", 0.5),
-        (T_PICK + ctx["pick_fail_s"] / pick_speed, "stamp", 1.0),
-        (T_QUESTION, "thud", 0.9),
-        (T_QUESTION + 0.55, "thud", 1.0),
-        (T_GRID, "whoosh", 0.6),
+        (T_COMPARE, "whoosh", 0.5),
+        (T_COMPARE + ctx["jaw_hold_s"] + 0.1, "sting", 0.6),
+        (T_PINCH, "whoosh", 0.5),
+        (T_PINCH + verdict, "stamp", 1.0),
+        (T_CRADLE, "thud", 0.9),
         (T_END, "thud", 0.8),
         (T_END + 0.5, "chime", 0.9),
     ]
-    for att in ctx["attempts"]:
-        events.append((T_GRID + att["start_s"] - 0.2, "tick", 0.5))
-        events.append(
-            (T_GRID + att["end_s"], "chime" if att["success"] else "stamp", 0.9 if att["success"] else 0.45)
-        )
+    events += [(T_CRADLE + 0.2 + 0.11 * i, "tick", 0.35) for i in range(12)]  # the HUD typing out
+    for names, _ in CRADLE_STEPS[1:]:
+        start = phase_time(cradle["samples"], names, cradle_speed)
+        if start is not None:
+            events.append((T_CRADLE + start, "tick", 0.5))
+    if cradle["result"]["in_bin"]:
+        landed = [
+            s["t"] for s in cradle["samples"] if s["phase"] in ("release", "retreat") and s["cube"][2] < 0.05
+        ]
+        if landed:
+            events.append(
+                (T_CRADLE + (landed[0] - cradle["samples"][0]["t"]) / cradle_speed + 0.4, "chime", 0.9)
+            )
     stereo = audio.mix(T_TOTAL, [], music, sorted(events), seed=11, music_db=-9.0, sfx_db=-8.0)
     audio.write_wav(out, stereo)
     return True
@@ -474,8 +607,9 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument(
-        "--run", type=Path, required=True, help="folder with the downloaded jaw_outcome artifacts"
+        "--run", type=Path, required=True, help="downloaded jaw_outcome pipe run with the injured jaw"
     )
+    parser.add_argument("--healthy", type=Path, help="downloaded jaw_outcome pipe run with jaw=intact")
     parser.add_argument(
         "--photo",
         type=Path,
@@ -495,12 +629,12 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    ctx = load_run(args.run)
+    ctx = load_run(args.run, args.healthy)
     ctx["photo"] = Image.open(args.photo).convert("RGB")
     ctx["crack_xy"] = tuple(args.crack_xy)
     ctx["photo_mask"] = photo_edge_mask()
     ctx["shade"] = vertical_shade()
-    ctx["cell_mask"] = rounded_mask((CELL_W, CELL_H), 14)
+    ctx["panel_mask"] = rounded_mask((PANEL_W, PANEL_H), 18)
     ctx["logos"] = {
         "antioch": load_logo(args.logos / "antioch_white.png", 30),
         "antioch_big": load_logo(args.logos / "antioch_white.png", 46),
@@ -521,19 +655,8 @@ def main() -> None:
     cmd += ["-r", str(FPS), "-i", "-"]
     if has_audio:
         cmd += ["-i", str(wav), "-c:a", "aac", "-b:a", "192k", "-shortest"]
-    cmd += [
-        "-c:v",
-        "libx264",
-        "-preset",
-        "medium",
-        "-crf",
-        "17",
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart",
-    ]
-    cmd += [str(args.out)]
+    cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p"]
+    cmd += ["-movflags", "+faststart", str(args.out)]
     encoder = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     total = int(T_TOTAL * FPS)
     for n in range(total):
