@@ -1,0 +1,676 @@
+{
+  "title": "Fault injection on the SO-101 twin: moving jaw 10 mm short",
+  "robot": "SO-101 follower (stock open-source model from Antioch's asset catalog, repainted blue)",
+  "fault": {
+    "component": "gripper moving jaw",
+    "change": "tip shortened by 10 mm",
+    "grip_torque_limit_nm": 0.6
+  },
+  "task": "pick a 20 mm pipe (60 g) off two stands and put it in the bin",
+  "simulator": "Antioch hosted Isaac Sim 6.0.1, scenario jaw_outcome in sim/outcome.py",
+  "nominal_policy": {
+    "description": "standard top-down pinch, 9 mm past the pipe centre",
+    "healthy_twin": {
+      "pipe_height_m": 0.1753,
+      "lifted": true,
+      "reach_miss_mm": 1.4,
+      "run_id": "426dc0dd90ed408a877e77a6c5e7aff3",
+      "console": "https://console.antioch.com/scenarios/426dc0dd90ed408a877e77a6c5e7aff3?org_id=org_HnzN6KJUhcYpReO2"
+    },
+    "faulted_twin": {
+      "pipe_height_m": 0.1133,
+      "lifted": false,
+      "reach_miss_mm": 1.4,
+      "run_id": "18429713cc474a30b1d1d7943c05e48b",
+      "console": "https://console.antioch.com/scenarios/18429713cc474a30b1d1d7943c05e48b?org_id=org_HnzN6KJUhcYpReO2"
+    }
+  },
+  "hand_written_recovery": {
+    "description": "hook-and-cradle: slide the long finger under the pipe, clamp, carry, pour",
+    "faulted_twin": {
+      "carried_height_m": 0.1755,
+      "height_over_bin_m": 0.1725,
+      "final_xyz": [
+        0.3348,
+        0.1732,
+        0.016
+      ],
+      "in_bin": true,
+      "reach_miss_mm": {
+        "pre": 8.8,
+        "under": 2.8,
+        "scoop": 0.6,
+        "over_bin": 1.8
+      },
+      "run_id": "18429713cc474a30b1d1d7943c05e48b",
+      "console": "https://console.antioch.com/scenarios/18429713cc474a30b1d1d7943c05e48b?org_id=org_HnzN6KJUhcYpReO2"
+    }
+  },
+  "policy_search": {
+    "run_id": "b2b5aea2b2bf4622915072e46744c7cb",
+    "console": "https://console.antioch.com/scenarios/b2b5aea2b2bf4622915072e46744c7cb?org_id=org_HnzN6KJUhcYpReO2",
+    "rollouts": 36,
+    "delivered": 1,
+    "lifted_not_delivered": 2,
+    "dials": [
+      {
+        "key": "theta_deg",
+        "label": "approach angle",
+        "unit": "deg",
+        "low": 30.0,
+        "high": 92.0
+      },
+      {
+        "key": "deep_m",
+        "label": "reach past pipe centre",
+        "unit": "m",
+        "low": 0.003,
+        "high": 0.05
+      },
+      {
+        "key": "clamp_rad",
+        "label": "jaw clamp target",
+        "unit": "rad",
+        "low": 0.0,
+        "high": 0.6
+      },
+      {
+        "key": "tilt_up_deg",
+        "label": "carry tilt-up",
+        "unit": "deg",
+        "low": 0.0,
+        "high": 16.0
+      }
+    ],
+    "score": "1.0 if the pipe ends in the bin, plus 0.5 x fraction of a 7 cm lift",
+    "rows": [
+      {
+        "index": 0,
+        "theta_deg": 68.76,
+        "deep_m": 0.0452,
+        "clamp_rad": 0.465,
+        "tilt_up_deg": 3.6,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          1.5335,
+          -1.9138,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 1,
+        "theta_deg": 48.61,
+        "deep_m": 0.0441,
+        "clamp_rad": 0.003,
+        "tilt_up_deg": 13.14,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          1.2168,
+          -0.8997,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 2,
+        "theta_deg": 79.42,
+        "deep_m": 0.025,
+        "clamp_rad": 0.182,
+        "tilt_up_deg": 4.45,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          1.2884,
+          -0.5762,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 3,
+        "theta_deg": 45.8,
+        "deep_m": 0.0239,
+        "clamp_rad": 0.303,
+        "tilt_up_deg": 8.86,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          0.9162,
+          -0.6948,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 4,
+        "theta_deg": 91.72,
+        "deep_m": 0.0403,
+        "clamp_rad": 0.373,
+        "tilt_up_deg": 15.82,
+        "lifted_height_m": 0.103,
+        "final_xyz": [
+          1.3233,
+          -0.8636,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 5,
+        "theta_deg": 43.35,
+        "deep_m": 0.0105,
+        "clamp_rad": 0.368,
+        "tilt_up_deg": 0.7,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          0.7317,
+          -0.4852,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 6,
+        "theta_deg": 32.21,
+        "deep_m": 0.0272,
+        "clamp_rad": 0.28,
+        "tilt_up_deg": 14.67,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          1.43,
+          -0.9033,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 7,
+        "theta_deg": 69.01,
+        "deep_m": 0.0272,
+        "clamp_rad": 0.298,
+        "tilt_up_deg": 3.96,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          1.3569,
+          -0.7773,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 8,
+        "theta_deg": 30.73,
+        "deep_m": 0.012,
+        "clamp_rad": 0.415,
+        "tilt_up_deg": 3.21,
+        "lifted_height_m": 0.11,
+        "final_xyz": [
+          0.2697,
+          -0.1616,
+          0.11
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 9,
+        "theta_deg": 52.91,
+        "deep_m": 0.0032,
+        "clamp_rad": 0.498,
+        "tilt_up_deg": 2.47,
+        "lifted_height_m": 0.0172,
+        "final_xyz": [
+          0.6906,
+          -0.4564,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 10,
+        "theta_deg": 46.59,
+        "deep_m": 0.0444,
+        "clamp_rad": 0.306,
+        "tilt_up_deg": 13.55,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          2.03,
+          -1.3326,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 11,
+        "theta_deg": 69.66,
+        "deep_m": 0.0379,
+        "clamp_rad": 0.055,
+        "tilt_up_deg": 8.66,
+        "lifted_height_m": 0.1847,
+        "final_xyz": [
+          0.8827,
+          0.1657,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.5
+      },
+      {
+        "index": 12,
+        "theta_deg": 61.48,
+        "deep_m": 0.044,
+        "clamp_rad": 0.217,
+        "tilt_up_deg": 9.57,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          2.1236,
+          -1.5448,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 13,
+        "theta_deg": 33.67,
+        "deep_m": 0.0212,
+        "clamp_rad": 0.194,
+        "tilt_up_deg": 2.4,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          1.1045,
+          -0.7477,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 14,
+        "theta_deg": 80.61,
+        "deep_m": 0.0208,
+        "clamp_rad": 0.587,
+        "tilt_up_deg": 9.44,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          1.595,
+          -1.0007,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 15,
+        "theta_deg": 67.51,
+        "deep_m": 0.033,
+        "clamp_rad": 0.406,
+        "tilt_up_deg": 2.41,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          1.2292,
+          -0.7137,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 16,
+        "theta_deg": 57.3,
+        "deep_m": 0.0143,
+        "clamp_rad": 0.241,
+        "tilt_up_deg": 1.55,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          0.8412,
+          -0.5327,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 17,
+        "theta_deg": 90.01,
+        "deep_m": 0.0131,
+        "clamp_rad": 0.403,
+        "tilt_up_deg": 4.81,
+        "lifted_height_m": 0.116,
+        "final_xyz": [
+          0.281,
+          -0.1694,
+          0.116
+        ],
+        "delivered": false,
+        "score": 0.06
+      },
+      {
+        "index": 18,
+        "theta_deg": 84.19,
+        "deep_m": 0.0341,
+        "clamp_rad": 0.079,
+        "tilt_up_deg": 13.52,
+        "lifted_height_m": 0.1794,
+        "final_xyz": [
+          0.7091,
+          0.2858,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.5
+      },
+      {
+        "index": 19,
+        "theta_deg": 88.59,
+        "deep_m": 0.0455,
+        "clamp_rad": 0.342,
+        "tilt_up_deg": 2.33,
+        "lifted_height_m": 0.0131,
+        "final_xyz": [
+          1.3843,
+          -0.2211,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 20,
+        "theta_deg": 41.93,
+        "deep_m": 0.0466,
+        "clamp_rad": 0.331,
+        "tilt_up_deg": 2.89,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          0.8739,
+          -0.5601,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 21,
+        "theta_deg": 84.81,
+        "deep_m": 0.0332,
+        "clamp_rad": 0.342,
+        "tilt_up_deg": 6.02,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          0.9861,
+          -0.6296,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 22,
+        "theta_deg": 55.48,
+        "deep_m": 0.0143,
+        "clamp_rad": 0.023,
+        "tilt_up_deg": 14.02,
+        "lifted_height_m": 0.1767,
+        "final_xyz": [
+          0.3287,
+          0.2164,
+          0.016
+        ],
+        "delivered": true,
+        "score": 1.5
+      },
+      {
+        "index": 23,
+        "theta_deg": 59.0,
+        "deep_m": 0.0287,
+        "clamp_rad": 0.193,
+        "tilt_up_deg": 12.02,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          1.3832,
+          -1.1218,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 24,
+        "theta_deg": 31.56,
+        "deep_m": 0.0205,
+        "clamp_rad": 0.018,
+        "tilt_up_deg": 1.97,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          1.0505,
+          -0.7157,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 25,
+        "theta_deg": 89.96,
+        "deep_m": 0.0339,
+        "clamp_rad": 0.257,
+        "tilt_up_deg": 8.38,
+        "lifted_height_m": 0.1083,
+        "final_xyz": [
+          1.3961,
+          -0.9571,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 26,
+        "theta_deg": 84.11,
+        "deep_m": 0.0192,
+        "clamp_rad": 0.354,
+        "tilt_up_deg": 10.94,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          1.4325,
+          -0.7278,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 27,
+        "theta_deg": 52.04,
+        "deep_m": 0.0274,
+        "clamp_rad": 0.459,
+        "tilt_up_deg": 14.55,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          0.674,
+          -0.2107,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 28,
+        "theta_deg": 39.37,
+        "deep_m": 0.0469,
+        "clamp_rad": 0.003,
+        "tilt_up_deg": 12.05,
+        "lifted_height_m": 0.0245,
+        "final_xyz": [
+          0.9197,
+          -0.6577,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 29,
+        "theta_deg": 80.25,
+        "deep_m": 0.0094,
+        "clamp_rad": 0.251,
+        "tilt_up_deg": 13.04,
+        "lifted_height_m": 0.116,
+        "final_xyz": [
+          0.6549,
+          -0.4317,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.06
+      },
+      {
+        "index": 30,
+        "theta_deg": 30.88,
+        "deep_m": 0.0325,
+        "clamp_rad": 0.476,
+        "tilt_up_deg": 8.21,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          1.0502,
+          -0.7262,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 31,
+        "theta_deg": 75.0,
+        "deep_m": 0.0136,
+        "clamp_rad": 0.119,
+        "tilt_up_deg": 5.81,
+        "lifted_height_m": 0.0185,
+        "final_xyz": [
+          1.1506,
+          -0.7449,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 32,
+        "theta_deg": 41.12,
+        "deep_m": 0.0193,
+        "clamp_rad": 0.569,
+        "tilt_up_deg": 9.17,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          0.6436,
+          -0.4397,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 33,
+        "theta_deg": 51.08,
+        "deep_m": 0.0158,
+        "clamp_rad": 0.571,
+        "tilt_up_deg": 7.11,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          0.7784,
+          -0.518,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 34,
+        "theta_deg": 90.78,
+        "deep_m": 0.0272,
+        "clamp_rad": 0.313,
+        "tilt_up_deg": 14.34,
+        "lifted_height_m": 0.01,
+        "final_xyz": [
+          1.2273,
+          -0.3578,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      },
+      {
+        "index": 35,
+        "theta_deg": 76.05,
+        "deep_m": 0.0303,
+        "clamp_rad": 0.256,
+        "tilt_up_deg": 14.05,
+        "lifted_height_m": 0.0135,
+        "final_xyz": [
+          1.7391,
+          -0.2051,
+          0.01
+        ],
+        "delivered": false,
+        "score": 0.0
+      }
+    ]
+  },
+  "fitted_policy": {
+    "method": "reward-weighted mean of the dials over every rollout that scored",
+    "used_rollouts": [
+      11,
+      17,
+      18,
+      22,
+      29
+    ],
+    "mean": {
+      "theta_deg": 65.0231,
+      "deep_m": 0.0224,
+      "clamp_rad": 0.0537,
+      "tilt_up_deg": 12.6683
+    },
+    "std": {
+      "theta_deg": 12.0814,
+      "deep_m": 0.0107,
+      "clamp_rad": 0.0659,
+      "tilt_up_deg": 2.3807
+    }
+  },
+  "verification": {
+    "description": "rollout 37: the fitted policy, never run during the search",
+    "run_id": "5c4c5a5b565c464bb600b201f6cf9fc0",
+    "console": "https://console.antioch.com/scenarios/5c4c5a5b565c464bb600b201f6cf9fc0?org_id=org_HnzN6KJUhcYpReO2",
+    "index": 0,
+    "theta_deg": 65.02,
+    "deep_m": 0.0224,
+    "clamp_rad": 0.054,
+    "tilt_up_deg": 12.67,
+    "lifted_height_m": 0.1802,
+    "final_xyz": [
+      0.2564,
+      0.1399,
+      0.016
+    ],
+    "delivered": true,
+    "score": 1.5
+  },
+  "honest_notes": [
+    "The 36 rollouts ran one after another on one Antioch session; they are not parallel.",
+    "The policy is four parameters of one motion, fitted by a reward-weighted update. It is not a neural network.",
+    "Only 1 of 36 random candidates delivered; 2 more lifted the pipe but missed the bin.",
+    "The twin is the stock SO-101 model with one jaw shortened. It was not scanned from the real arm.",
+    "Nothing here was run on the real robot."
+  ]
+}
