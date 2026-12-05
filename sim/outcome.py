@@ -83,6 +83,12 @@ def jaw_outcome(
     cradle_close: float = 0.2,
     pinch_tilt: float = 35.0,
     pinch_deep: float = 0.009,
+    candidates: int = 36,
+    fps: int = 30,
+    c_theta: float = -1.0,
+    c_deep: float = 0.03,
+    c_clamp: float = 0.2,
+    c_tilt: float = 0.0,
 ) -> None:
     import json
     import math
@@ -101,8 +107,8 @@ def jaw_outcome(
 
     if jaw not in {"removed", "intact", "cracked", "sheared"}:
         raise ValueError("jaw must be 'removed', 'intact', 'cracked' or 'sheared'")
-    if task not in {"box", "pipe", "probe"}:
-        raise ValueError("task must be 'box', 'pipe' or 'probe'")
+    if task not in {"box", "pipe", "probe", "sweep"}:
+        raise ValueError("task must be 'box', 'pipe', 'probe' or 'sweep'")
     rng = np.random.default_rng(seed)
     out = Path(tempfile.mkdtemp(prefix="outcome-"))
 
@@ -199,7 +205,7 @@ def jaw_outcome(
     cube_size = 0.04
     pipe_radius, pipe_length, stand_h = 0.010, 0.13, 0.10
     pipe_z = stand_h + pipe_radius
-    if task == "pipe":
+    if task in ("pipe", "sweep"):
         a = math.radians(pipe_phi)
         e_r, e_t = np.array([math.cos(a), math.sin(a), 0.0]), np.array([-math.sin(a), math.cos(a), 0.0])
         pipe_xyz = cyl(pipe_r, pipe_phi, pipe_z)
@@ -305,7 +311,7 @@ def jaw_outcome(
 
     # ── Recording (frames follow simulation time, not wall-clock time) ─────────
     cam_eye, cam_target = [0.60, -0.50, 0.42], [0.19, 0.0, 0.09]
-    if task == "pipe":  # same view, pushed in a little
+    if task in ("pipe", "sweep"):  # same view, pushed in a little
         cam_eye, cam_target = [0.528, -0.40, 0.354], [0.20, 0.0, 0.09]
     set_camera_view(eye=cam_eye, target=cam_target)
     camera = None
@@ -319,7 +325,7 @@ def jaw_outcome(
 
     def step():
         run.raise_if_cancelled()
-        capture = state["frames"] is not None and state["tick"] % round(1 / (DT * FPS)) == 0
+        capture = state["frames"] is not None and state["tick"] % round(1 / (DT * fps)) == 0
         world.step(render=capture)
         if capture:
             rep.orchestrator.step(rt_subframes=1, delta_time=0.0, pause_timeline=False)
@@ -353,7 +359,7 @@ def jaw_outcome(
                 raise RuntimeError("ffmpeg is required to write clips")
             h, w = frames[0].shape[:2]
             command = [ffmpeg, "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24"]
-            command += ["-s", f"{w}x{h}", "-framerate", str(FPS), "-i", "pipe:0", "-c:v", "libx264"]
+            command += ["-s", f"{w}x{h}", "-framerate", str(fps), "-i", "pipe:0", "-c:v", "libx264"]
             command += ["-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)]
             subprocess.run(command, input=b"".join(f.tobytes() for f in frames), check=True)
             run.add_artifact(path, description=description)
@@ -480,7 +486,7 @@ def jaw_outcome(
                 print(f"OUTCOME probe tilt={lean} z={z} " + " ".join(row))
         return
 
-    if task == "pipe":
+    if task in ("pipe", "sweep"):
         # ── Construction recovery: a round pipe on dunnage, a HAZARD bin to put it in ──
 
         def glide(a, b, seconds: float, v_max: float = 0.6):
@@ -517,6 +523,102 @@ def jaw_outcome(
             efforts[0, jaw_dof] = 0.6
             robot.set_dof_max_efforts(efforts.tolist())
         home = (float(np.linalg.norm(ready[:2] - pan_axis)), 0.0, float(ready[2]), tilt)
+
+        if task == "sweep":
+            # ── Policy search: one grasp-and-carry motion with four dials, scored on "pipe in the bin" ──
+            # dials: approach angle (deg from straight down), reach past the pipe centre (m),
+            # jaw target after closing (rad), extra tilt-up for the carry (deg)
+            lo = np.array([30.0, 0.003, 0.0, 0.0])
+            hi = np.array([92.0, 0.050, 0.6, 16.0])
+            explicit = c_theta >= 0
+            if explicit:
+                cands = [np.array([c_theta, c_deep, c_clamp, c_tilt])]
+            else:
+                cands = [lo + (hi - lo) * rng.random(4) for _ in range(candidates)]
+            rows = []
+            for k, (theta, deep, clamp_to, tilt_up) in enumerate(cands):
+                reset_arm()
+                pipe_home()
+                set_jaw(1.0)
+                freeze(0.4)
+                start_clip()
+                lean = math.radians(theta)
+                blend = min(1.0, max(0.0, (theta - 60.0) / 30.0))
+                off = pipe_radius + 0.004 + 0.011 * blend  # side approaches pass further under the pipe
+                g_r = pipe_r - math.cos(lean) * off + math.sin(lean) * deep
+                g_z = pipe_z - math.sin(lean) * off - math.cos(lean) * deep
+                grasp = (g_r, pipe_phi, g_z, theta)
+                pre = (g_r - math.sin(lean) * 0.08, pipe_phi, g_z + math.cos(lean) * 0.08, theta)
+                carry_tilt = theta + tilt_up
+                lifted = (g_r + 0.005, pipe_phi, 0.16, carry_tilt)
+                r_c = bin_r + math.sin(math.radians(carry_tilt)) * deep
+                over = (r_c, bin_phi, 0.16, carry_tilt)
+                low = (r_c, bin_phi, 0.10, carry_tilt)
+                drop = (r_c - 0.02, bin_phi, 0.09, max(5.0, carry_tilt - 35.0))
+                up = (r_c - 0.06, bin_phi, 0.18, max(20.0, carry_tilt - 20.0))
+                state["phase"] = "approach"
+                glide(home, pre, 1.4)
+                state["phase"] = "reach"
+                glide(pre, grasp, 1.0)
+                state["phase"] = "close"
+                set_jaw(clamp_to)
+                glide(grasp, grasp, 0.6)
+                state["phase"] = "lift"
+                glide(grasp, lifted, 0.9)
+                height = float(cube_pos()[2])
+                state["phase"] = "carry"
+                glide(lifted, over, 1.8)
+                state["phase"] = "lower"
+                glide(over, low, 0.7)
+                state["phase"] = "release"
+                set_jaw(1.1)
+                glide(low, drop, 0.9)
+                glide(drop, drop, 0.5)
+                state["phase"] = "retreat"
+                glide(drop, up, 0.5)
+                final = cube_pos()
+                offset = final - bin_centre
+                inside = bool(
+                    abs(float(offset @ b_r)) < bin_half_r
+                    and abs(float(offset @ b_t)) < bin_half_t
+                    and final[2] < 0.06
+                )
+                name = "sweep_hero" if explicit else f"sweep_{k:02d}"
+                log = end_clip(name, f"Candidate {k}: angle {theta:.0f} deg, reach {deep * 1000:.0f} mm")
+                lift = min(1.0, max(0.0, (height - pipe_z) / 0.05))
+                row = {
+                    "index": k,
+                    "theta_deg": round(float(theta), 2),
+                    "deep_m": round(float(deep), 4),
+                    "clamp_rad": round(float(clamp_to), 3),
+                    "tilt_up_deg": round(float(tilt_up), 2),
+                    "lifted_height_m": round(height, 4),
+                    "final_xyz": [round(float(v), 4) for v in final],
+                    "delivered": inside,
+                    "score": round((1.0 if inside else 0.0) + 0.5 * lift, 3),
+                }
+                rows.append(row)
+                print(f"OUTCOME cand {json.dumps(row)}")
+                if explicit:
+                    (out / "sweep_hero.json").write_text(json.dumps({"result": row, "samples": log}))
+                    run.add_artifact(
+                        out / "sweep_hero.json", description="Telemetry of the fitted policy's rollout"
+                    )
+            delivered = sum(1 for r in rows if r["delivered"])
+            summary = {
+                "jaw": jaw,
+                "seed": seed,
+                "dials": ["theta_deg", "deep_m", "clamp_rad", "tilt_up_deg"],
+                "low": lo.tolist(),
+                "high": hi.tolist(),
+                "delivered": delivered,
+                "rows": rows,
+            }
+            (out / "sweep.json").write_text(json.dumps(summary, indent=1))
+            run.add_artifact(out / "sweep.json", description="Every candidate's dials and result")
+            run.add_results({"jaw": jaw, "candidates": len(rows), "delivered": delivered})
+            run.check("at least one candidate delivers the pipe", delivered > 0)
+            return
 
         # Clip 0: a close look at the jaws opening and closing.
         if jaw_dof is not None:
