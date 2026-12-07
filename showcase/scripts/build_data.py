@@ -22,7 +22,7 @@ from pathlib import Path
 import fast_simplification
 import numpy as np
 import trimesh
-from PIL import Image
+from PIL import Image, ImageFilter
 
 SRC = Path(sys.argv[1] if len(sys.argv) > 1 else "/home/user/reference/blakeim2000").resolve()
 OUT = Path(__file__).resolve().parent.parent / "public"
@@ -46,6 +46,8 @@ KEEP = 0.6  # fraction of triangles kept per mesh
 # Crops where hackathon attendees are visible in the background are left out for privacy
 EXCLUDE_EVIDENCE = {"E2-1_20261205_135618", "F1-1_20261205_135407", "F1-1_20261205_135545",
                     "M-4_20261205_135604", "P-3_20261205_135407"}
+# Crops kept for their evidence but with a background face: blur these regions (fractions of the crop)
+BLUR_EVIDENCE = {"E4-1_20261205_135241": [(0.32, 0.0, 0.52, 0.115)]}
 
 
 def floats(s, n=3, default=0.0):
@@ -137,6 +139,10 @@ def crop_evidence(entries):
             name = f"{e['failure_mode_id']}_{Path(shot['photo']).stem}.jpg"
             if Path(name).stem in EXCLUDE_EVIDENCE:
                 continue
+            for fx0, fy0, fx1, fy1 in BLUR_EVIDENCE.get(Path(name).stem, []):
+                cw2, ch2 = crop.size
+                box = (int(fx0 * cw2), int(fy0 * ch2), int(fx1 * cw2), int(fy1 * ch2))
+                crop.paste(crop.crop(box).filter(ImageFilter.GaussianBlur(28)), box)
             crop.save(out_dir / name, quality=80, optimize=True, progressive=True)
             cw, ch = x1 - x0, y1 - y0
             evidence.append({

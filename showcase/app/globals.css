@@ -460,3 +460,6 @@ h1, h2, h3, h4, p { margin: 0; }
 .is-landscape .achieved .actions { display: none; }
 .is-mobile:not(.is-landscape) .toolbar { top: auto; bottom: 124px; transition: bottom 0.45s var(--ease); }
 .is-mobile:not(.is-landscape) .panel.side.open ~ .toolbar { bottom: calc(44% + 8px); }
+/* on phones the cycling part label in the challenge scene would sit on the headline */
+.is-mobile.scene-challenge .part-tag { display: none; }
+@media (max-width: 1180px) { .hero-copy { max-width: min(520px, 44vw); } }

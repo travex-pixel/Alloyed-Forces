@@ -3,3 +3,6 @@ node_modules/
 out/
 next-env.d.ts
 *.tsbuildinfo
+
+# the site's own data files (the repo root ignores data/ folders)
+!public/data/

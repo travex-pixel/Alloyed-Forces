@@ -200,7 +200,7 @@ export const SCENES: SceneCopy[] = [
       ] },
       { id: "crack", tracks: ["5min"], say: ["And the suspected crack at the jaw. Not certain, so it is marked suspected, not confirmed."] },
       { id: "sim", tracks: ["2min", "5min"], say: [
-        "Then we rehearsed that one in simulation on Antioch: jaw 10 mm short, normal grasp fails.",
+        "Then we took one finding, the possible crack at the gripper, into simulation on Antioch: jaw 10 mm short, normal grasp fails.",
         "36 rollouts later, a fitted grasp delivers the part. Zero hardware trials.",
       ] },
     ],

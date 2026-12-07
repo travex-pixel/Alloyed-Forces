@@ -56,6 +56,7 @@ function framingFor(scene: string, vp: VP): Framing & { dim: number; hidden?: bo
   // the camera's field of view is vertical: on narrower desktop windows pull back so the arm keeps clear of the copy
   const g = { ...f, zoom: f.zoom * Math.min(1, vp.w / vp.h / 1.6) };
   if (scene === "achieved" && vp.w < 1200 && !vp.landscape) g.x = 0.8;
+  if (scene === "opening" && vp.w < 1200 && !vp.landscape) g.x = 0.7;
   return g;
 }
 
